@@ -5,7 +5,7 @@ Welcome to the RuneWars project Wiki\! This page provides in-depth information a
 ## Table of Contents
 
 1.  [Project Overview](#1-project-overview)
-2.  [Architecture Deep Dive](#architecture-deep-dive)
+2.  [Architecture Deep Dive](#2-architecture-deep-dive)
       * [Backend Architecture](#backend-architecture)
       * [Frontend Architecture](#frontend-architecture)
       * [Communication Flow](#communication-flow)
@@ -16,9 +16,10 @@ Welcome to the RuneWars project Wiki\! This page provides in-depth information a
       * [Buffs & Debuffs](#buffs--debuffs)
 4.  [API Endpoints Reference](#4-api-endpoints-reference)
 5.  [Database Schema Overview](#5-database-schema-overview)
-6.  [Development Workflow & Contribution](#7-development-workflow--contribution)
-7.  [Common Issues & Troubleshooting](#8-common-issues--troubleshooting)
+6.  [Development Workflow & Contribution](#6-development-workflow--contribution)
+7.  [Common Issues & Troubleshooting](#7-common-issues--troubleshooting)
 
+-----
 
 ## 1\. Project Overview
 
@@ -69,7 +70,7 @@ The frontend communicates with the backend primarily via **RESTful API calls ove
 
   * **Shared Pool:** All characters on a team draw from and contribute to a single "Skill Point" pool.
   * **Generation:** Performing a `Basic Attack` successfully grants the team 1 Skill Point.
-  * **Consumption:** Using a `Skill` consumes a specific amount of Skill Points from the shared pool.
+  * **Consumption:** Using a `Skill` consumes a specific amount of Skill Points from the shared pool (If skill points are zero characters can't use `Skill` and have to generate by using `Basic Attack`).
   * **Cap:** The Skill Point pool cannot exceed 5 points.
   * **Strategic Choice:** Teams must decide whether to save points for powerful skills or to generate points through basic attacks, weighing immediate damage/healing against future potential.
 
@@ -94,12 +95,12 @@ The backend exposes a comprehensive set of RESTful API endpoints. All endpoints 
 
 ### Authentication (`/api/auth`)
 
-  * `POST /api/auth/register`: Register a new user.
+  * `POST /api/auth/register`: Register a new user and generates jwt token.
       * **Request Body:** `{ "username": "string", "email": "string", "password": "string" }`
-      * **Response:** `{ "message": "User registered successfully!" }`
+      * **Response:** `{ "token": "jwt_token_string", "username": { ... }, "id": { ... }, "email": { ... } }`
   * `POST /api/auth/login`: Authenticate a user and receive a JWT.
       * **Request Body:** `{ "username": "string", "password": "string" }`
-      * **Response:** `{ "token": "jwt_token_string", "user": { ... } }`
+      * **Response:** `{ "token": "jwt_token_string", "username": { ... }, "id": { ... }, "type": "Bearer" }`
   * `POST /api/auth/forgot-password/request`: Request a password reset code.
       * **Request Body:** `{ "email": "string" }`
       * **Response:** `{ "message": "Password reset code sent to your email." }`
@@ -110,26 +111,36 @@ The backend exposes a comprehensive set of RESTful API endpoints. All endpoints 
 ### Character Management (`/api/characters`)
 
   * `GET /api/characters/all`: Retrieve all available character types/templates.
+      * **Request Body:** `{ }`
+      * **Response:** `{ "set": "characters" }`
   * `POST /api/characters/create`: Create a new player character (requires authentication).
-  * `GET /api/characters/my`: Retrieve characters owned by the authenticated user.
-  * `GET /api/characters/{id}`: Retrieve characters owned by the authenticated user by a specific id.
-  * `GET /api/characters/for-sale`: Retrieve characters that are not owned by the authenticated user and are available for the user to buy.
+      * **Request Body:** `{ "id": { ... } }`
+      * **Response:** `{ "character": "character" }`
+  * `GET /api/characters/my`: Retrieve characters owned by the authenticated user (requires authentication).
+      * **Request Body:** `{ "id": { ... } }`
+      * **Response:** `{ "set": "characters" }`
 
-### Game Sessions (`/api/test/public/action`)
+### Game Sessions (`/api/game`)
 
-  * `POST /api/test/public/action/basic`: Initiate a basic attack on the opponent.
-  * `GET /api/test/public/action/skill`: Initiate a spcific skilled attack on the oponenet.
-
+  * `POST /api/game/start`: Gets the character in both the teams and makes initial turn order and returns which character plays first.
+     * **Request body:** `{"team1": (List of character IDs of team 1), "team2": (List of characterIds of team2)}`
+  * `POST /api/game/action/basic`: Submit a character's **BASIC ATTACK** i.e. a single target attack
+     * **Request body:** `{"currentCharacterId": (id of current character taking the turn), "targetId": (id of character being targeted), "currentLineup": (hashmap of lineup in order of which they appear in turn order, map of characterId to its snapshot)}`
+  * `POST /api/game/action/skill`: Submit a character's **SKILL** i.e. character specific ability
+     * **Request body:** `{"currentCharacterId": (id of current character taking the turn), "currentLineup": (hashmap of lineup in order of which they appear in turn order, map of characterId to its snapshot)}`
 
 ## 5\. Database Schema Overview
 
 The database (MySQL/PostgreSQL) stores all persistent game data. Key tables include:
 
-  * **`player`**: User authentication details (username, hashed password, email, roles, other attributes).
+  * **`player`**: User authentication details (username, hashed password, email, roles).
   * **`character`**: Stores character templates or instances, including attributes (health, attack, speed, defense), class, and unique skills.
-  * **`effect`**: Gives the healing, sheilding effects to the characters.
-  * **`ability`**: Defines the percentage of attack, health, defence and speed of each character.
-  * **`battle_log_entries`**: Records actions and events during a battle for the battle log feature.
+  * **`ability`**: Stores abilities which are mapped to `character` using `One to One` relationship.
+  * **`effect`**: Stores buffs and debuffs given by `abilitiy` using a `Many to Many` relationship.
+  * **`ability_effects`**: Maps abilities with effects.
+  * **`player_characters`**: Maps the characters owned by the player.
+
+*(Detailed schema diagrams can be added as separate wiki pages if needed).*
 
 ## 6\. Development Workflow & Contribution
 
